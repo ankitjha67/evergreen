@@ -3,6 +3,7 @@ import express from "express";
 import { Webhooks } from "@octokit/webhooks";
 import { join, resolve } from "node:path";
 import { readFileSync, watch } from "node:fs";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createAppOctokit, AppConfig } from "../github/client.js";
 import { SpecRegistry } from "../registry/specs.js";
 import { handlePush, handlePullRequest, handleInstallation, WebhookContext } from "./webhooks.js";
@@ -11,6 +12,11 @@ import { EventLog, type WebhookEvent } from "./event-log.js";
 import { specRef } from "../types.js";
 import { renderDashboard } from "./dashboard.js";
 import { buildCampaignStats } from "./campaigns.js";
+import { CampaignStore, CampaignStoreError, type CampaignStatus, validateCampaignInput } from "../portal/store.js";
+import { enrichCampaigns, renderPortal } from "./portal.js";
+import { renderMarketplace, searchMarketplace } from "./marketplace.js";
+import { billingPeriod, previewInvoice, resolveBillingPlan } from "../billing.js";
+import { renderBilling } from "./billing.js";
 
 export interface ServerConfig {
   port: number;
@@ -19,6 +25,9 @@ export interface ServerConfig {
   webhookSecret: string;
   specsDir: string;
   logLevel: "debug" | "info" | "warn" | "error";
+  portalApiKey?: string;
+  portalDataFile?: string;
+  billingPlan?: string;
 }
 
 const LOG_LEVELS: Record<string, number> = { debug: 0, info: 1, warn: 2, error: 3 };
@@ -56,7 +65,34 @@ export function loadServerConfig(): ServerConfig {
     webhookSecret,
     specsDir: process.env.SPECS_DIR ?? join(resolve("."), "specs"),
     logLevel: (process.env.LOG_LEVEL as any) ?? "info",
+    portalApiKey: process.env.PORTAL_API_KEY,
+    portalDataFile: process.env.PORTAL_DATA_FILE ?? join(resolve("."), "data", "portal-campaigns.json"),
+    billingPlan: process.env.BILLING_PLAN ?? "free",
   };
+}
+
+function portalAuth(apiKey?: string) {
+  return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (!apiKey) return next();
+    const bearer = req.header("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const supplied = bearer ?? req.header("x-evergreen-api-key") ?? "";
+    const expectedHash = createHash("sha256").update(apiKey).digest();
+    const suppliedHash = createHash("sha256").update(supplied).digest();
+    if (!timingSafeEqual(expectedHash, suppliedHash)) {
+      res.status(401).json({ error: "Invalid or missing portal API key" });
+      return;
+    }
+    next();
+  };
+}
+
+function sendCampaignError(res: express.Response, error: unknown): void {
+  if (error instanceof CampaignStoreError) {
+    const status = error.code === "invalid" ? 400 : error.code === "not_found" ? 404 : 409;
+    res.status(status).json({ error: error.message, code: error.code });
+    return;
+  }
+  res.status(500).json({ error: error instanceof Error ? error.message : "Unexpected campaign error" });
 }
 
 function createRateLimiter(maxRequests: number, windowMs: number) {
@@ -105,6 +141,7 @@ export async function createServer(config: ServerConfig) {
   const webhooks = new Webhooks({ secret: config.webhookSecret });
 
   const eventLog = new EventLog();
+  const campaignStore = new CampaignStore(config.portalDataFile ?? join(resolve("."), "data", "portal-campaigns.json"));
   const ctx: WebhookContext = { appOctokit, registry, log };
 
   // Register event handlers with event logging
@@ -217,6 +254,30 @@ export async function createServer(config: ServerConfig) {
     res.json({ count: specs.length, specs });
   });
 
+  // FR-12 - Public registry index compatible with `evergreen fetch-registry`
+  app.get("/api/registry/v1/index", (req, res) => {
+    const entries = searchMarketplace(registry.allSpecs(), {
+      q: typeof req.query.q === "string" ? req.query.q : undefined,
+      vendor: typeof req.query.vendor === "string" ? req.query.vendor : undefined,
+      language: typeof req.query.language === "string" ? req.query.language : undefined,
+    });
+    const baseUrl = `${req.protocol}://${req.get("host")}`;
+    res.json({ version: "1", registry: "Evergreen", specs: entries.map((entry) => ({
+      ...entry, url: `${baseUrl}/api/registry/v1/specs/${encodeURIComponent(entry.ref)}`,
+    })) });
+  });
+
+  app.get("/api/registry/v1/specs/:ref", (req, res) => {
+    const spec = registry.get(req.params.ref);
+    if (!spec) { res.status(404).json({ error: "Specification not found" }); return; }
+    res.setHeader("Cache-Control", "public, max-age=300");
+    res.json(spec);
+  });
+
+  app.get("/marketplace", (_req, res) => {
+    res.type("html").send(renderMarketplace(searchMarketplace(registry.allSpecs())));
+  });
+
   // Webhook event log API
   app.get("/api/events", (req, res) => {
     const raw = parseInt((req.query.limit as string) ?? "50", 10);
@@ -235,6 +296,77 @@ export async function createServer(config: ServerConfig) {
     } catch (e: any) {
       res.status(500).json({ error: e.message });
     }
+  });
+
+  // FR-11 - Authenticated vendor campaign lifecycle API
+  app.use("/api/portal", portalAuth(config.portalApiKey), express.json({ limit: "256kb" }));
+
+  const portalViews = async () => {
+    const [definitions, usage] = await Promise.all([campaignStore.list(), getUsageSummary(undefined, 10000)]);
+    return enrichCampaigns(definitions, buildCampaignStats(usage.recentEvents as UsageRecord[]));
+  };
+
+  const invoicePreview = async (date?: string) => {
+    const usage = await getUsageSummary(undefined, 100000);
+    return previewInvoice(usage.recentEvents as UsageRecord[], resolveBillingPlan(config.billingPlan), billingPeriod(date ? new Date(date) : new Date()));
+  };
+
+  app.get("/api/portal/campaigns", async (_req, res) => {
+    try {
+      const campaigns = await portalViews();
+      res.json({ count: campaigns.length, campaigns });
+    } catch (error) { sendCampaignError(res, error); }
+  });
+
+  app.get("/api/portal/billing", async (req, res) => {
+    try { res.json({ invoice: await invoicePreview(typeof req.query.date === "string" ? req.query.date : undefined) }); }
+    catch (error) { res.status(400).json({ error: error instanceof Error ? error.message : "Billing preview unavailable" }); }
+  });
+
+  app.post("/api/portal/campaigns", async (req, res) => {
+    try {
+      const input = validateCampaignInput(req.body);
+      if (!registry.get(input.specRef!)) throw new CampaignStoreError("invalid", `Unknown specRef: ${input.specRef}`);
+      const campaign = await campaignStore.create(input as Parameters<CampaignStore["create"]>[0]);
+      res.status(201).json({ campaign });
+    } catch (error) { sendCampaignError(res, error); }
+  });
+
+  app.patch("/api/portal/campaigns/:id", async (req, res) => {
+    try {
+      const patch = validateCampaignInput(req.body, true);
+      if (patch.specRef && !registry.get(patch.specRef)) throw new CampaignStoreError("invalid", `Unknown specRef: ${patch.specRef}`);
+      const campaign = await campaignStore.update(req.params.id, patch);
+      res.json({ campaign });
+    } catch (error) { sendCampaignError(res, error); }
+  });
+
+  app.post("/api/portal/campaigns/:id/transition", async (req, res) => {
+    try {
+      if (typeof req.body?.status !== "string") throw new CampaignStoreError("invalid", "status is required");
+      const campaign = await campaignStore.transition(req.params.id, req.body.status as CampaignStatus);
+      res.json({ campaign });
+    } catch (error) { sendCampaignError(res, error); }
+  });
+
+  app.delete("/api/portal/campaigns/:id", async (req, res) => {
+    try {
+      await campaignStore.delete(req.params.id);
+      res.status(204).send();
+    } catch (error) { sendCampaignError(res, error); }
+  });
+
+  app.get("/portal", async (_req, res) => {
+    try {
+      res.type("html").send(renderPortal(await portalViews()));
+    } catch (error) {
+      res.status(500).type("text").send(error instanceof Error ? error.message : "Portal unavailable");
+    }
+  });
+
+  app.get("/portal/billing", async (req, res) => {
+    try { res.type("html").send(renderBilling(await invoicePreview(typeof req.query.date === "string" ? req.query.date : undefined))); }
+    catch (error) { res.status(400).type("text").send(error instanceof Error ? error.message : "Billing preview unavailable"); }
   });
 
   // Admin dashboard
@@ -279,7 +411,7 @@ export async function createServer(config: ServerConfig) {
     }
   });
 
-  return { app, registry, eventLog };
+  return { app, registry, eventLog, campaignStore };
 }
 
 export async function startServer(config?: ServerConfig): Promise<void> {

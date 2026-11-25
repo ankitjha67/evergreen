@@ -445,6 +445,7 @@ GITHUB_WEBHOOK_SECRET=your_webhook_secret
 PORT=3000
 LOG_LEVEL=info
 SPECS_DIR=specs
+PORTAL_API_KEY=replace_with_a_strong_secret
 ```
 
 You can also set `GITHUB_PRIVATE_KEY` directly (paste the PEM contents with `\n` for newlines) instead of using `GITHUB_PRIVATE_KEY_PATH`.
@@ -458,6 +459,9 @@ npm run serve
 The server starts on `http://localhost:3000` with:
 - `GET /healthz` - Health check endpoint
 - `GET /admin` - Admin dashboard (spec status, events, usage)
+- `GET /portal` - Vendor campaign overview
+- `GET /marketplace` - Searchable public changefeed catalog
+- `GET /portal/billing` - Current usage and invoice preview
 - `POST /api/github/webhooks` - Webhook receiver (HMAC-SHA256 verified)
 
 ### Local Development with smee.io
@@ -552,9 +556,18 @@ The image uses a multi-stage build (builder + slim runtime), includes git for sh
 | `GET /healthz` | Liveness - process is running | `200` with version, uptime, spec count |
 | `GET /ready` | Readiness - specs loaded, ready to serve | `200` if specs > 0, `503` otherwise |
 | `GET /admin` | Admin dashboard - visual overview | HTML page with specs, events, usage |
+| `GET /portal` | Vendor campaign overview | HTML page with campaign progress and spend |
 | `GET /api/specs` | List loaded changefeed specs | JSON with spec refs, rules, languages |
 | `GET /api/events` | Recent webhook events + stats | JSON with event log and breakdown |
 | `GET /api/usage` | Usage stats from `data/usage.jsonl` | `200` with by-event, by-provider, by-repo breakdowns, cost totals |
+| `GET /api/portal/campaigns` | List vendor campaigns enriched with analytics | API-key protected when `PORTAL_API_KEY` is set |
+| `GET /api/registry/v1/index` | Versioned public registry index | Supports `q`, `vendor`, and `language` filters |
+| `GET /api/registry/v1/specs/:ref` | Download a canonical changefeed spec | Public, short-lived cache |
+| `GET /api/portal/billing` | Auditable monthly invoice preview | Optional `date`; portal API-key protected |
+| `POST /api/portal/campaigns` | Create a draft vendor campaign | JSON body: `specRef`, `name`, `targetRepos`, optional description/deadline |
+| `PATCH /api/portal/campaigns/:id` | Edit campaign metadata | Completed campaigns are immutable |
+| `POST /api/portal/campaigns/:id/transition` | Launch, pause, resume, or complete | JSON body: `status` |
+| `DELETE /api/portal/campaigns/:id` | Delete a campaign | Draft campaigns only |
 | `POST /api/github/webhooks` | Webhook receiver | HMAC-SHA256 verified, rate limited (60 req/min) |
 
 ---
@@ -781,7 +794,7 @@ Evergreen is designed for zero-trust operation on production codebases:
 | **0.8** - CI/CD + Tooling | Done | GitHub Actions CI, diff preview, spec fetch, structured logger, 94 tests |
 | **0.9** - Multi-Spec Scan | Done | Concurrent scan-all, retry queue, specs CLI, 103 tests |
 | **0.9.1** - Model Resilience | Done | Dynamic model discovery, cross-provider fallback, configurable token limits, 118 tests |
-| **1.0** - GA | Planned | Vendor portal, marketplace listing, SLA-backed scanning |
+| **1.0** - GA | In progress | Vendor campaign lifecycle API + portal shipped; marketplace and SLA-backed scanning next |
 
 ---
 

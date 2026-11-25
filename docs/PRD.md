@@ -183,7 +183,8 @@ The machine-readable description of a breaking change set.
 - **Docker-ready** with multi-stage build, Railway/Render deployment configs.
 
 **Next (P2):**
-- Vendor self-service portal and marketplace listing
+- Vendor self-service portal (campaign creation/lifecycle API + overview UI; FR-11)
+- Marketplace listing
 - Billing integration and usage-based pricing
 - Hosted deployment (Railway/Render with persistent webhook URL)
 - Changefeed spec registry service (public API)
@@ -228,7 +229,7 @@ The machine-readable description of a breaking change set.
 | 0.8 | CI/CD, diff preview, spec fetch, structured logger | ✅ 2026-11-13 |
 | 0.9 | Multi-spec scan, retry queue, specs CLI | ✅ 2026-11-13 |
 | 0.9+ | Dynamic model discovery, Ruby/Go support, spec registry, campaign analytics, cost estimation, batch scanning, OpenAPI diff, spec integrity, monorepo scoping, notifications, spec wizard, migration history, spec diff, doctor, export, rollback, templates, cost-compare | ✅ 2026-11-14. 279 tests, 28 CLI commands |
-| 1.0 | Vendor self-service portal + first vendor pilot | Next: deployment + pilot |
+| 1.0 | Vendor self-service portal + first vendor pilot | In progress: campaign lifecycle + overview portal |
 
 ---
 

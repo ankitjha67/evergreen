@@ -349,6 +349,53 @@ Precedence: CLI flag > repo config > defaults.
 
 ## Non-Functional Requirements
 
+## FR-11 -- Vendor Self-Service Portal (Release 1.0)
+
+### FR-11.1 Campaign definitions
+- Vendors can create a campaign for one loaded `specRef` with a name, optional description, target repository count, and optional deadline.
+- Campaign definitions persist as JSON under `data/portal-campaigns.json`; writes are atomic (temporary file followed by rename).
+- Campaign IDs are server-generated UUIDs. Names are 1-120 characters, descriptions are at most 2,000 characters, target repository count is a positive integer, and deadlines must be valid ISO dates.
+- A campaign references exactly one loaded changefeed spec. Unknown specs are rejected.
+
+### FR-11.2 Lifecycle
+- States are `draft`, `active`, `paused`, and `completed`.
+- Allowed transitions: `draft -> active`, `active -> paused|completed`, `paused -> active|completed`. Completed campaigns are terminal.
+- Metadata can be edited while a campaign is not completed. Deletion is allowed only for draft campaigns.
+
+### FR-11.3 API and authorization
+- `GET /api/portal/campaigns` lists definitions enriched with usage-derived analytics and progress.
+- `POST /api/portal/campaigns` creates a definition; `PATCH /api/portal/campaigns/:id` edits metadata; `POST /api/portal/campaigns/:id/transition` changes lifecycle state; `DELETE /api/portal/campaigns/:id` deletes a draft.
+- If `PORTAL_API_KEY` is configured, all `/api/portal/*` requests require `Authorization: Bearer <key>` or `X-Evergreen-Api-Key`. Comparison is timing-safe. Missing/invalid credentials return 401.
+- Invalid input returns 400, missing resources return 404, illegal lifecycle transitions return 409, and unexpected persistence failures return 500.
+
+### FR-11.4 Portal UI
+- `GET /portal` renders a responsive, read-only vendor overview using server-side HTML: campaign state, affected/scanned repositories, PRs created, spend, and target progress.
+- All vendor-controlled text is HTML-escaped. Mutations are performed through the authenticated JSON API.
+
+## FR-12 -- Changefeed Registry and Marketplace (Release 1.0)
+
+### FR-12.1 Public registry API
+- `GET /api/registry/v1/index` returns a versioned registry index directly consumable by `evergreen fetch-registry`.
+- Optional `q`, `vendor`, and `language` query parameters filter catalog entries case-insensitively.
+- Every entry includes its canonical ref, absolute download URL, language and rule metadata, and a deterministic SHA-256 checksum.
+- `GET /api/registry/v1/specs/:ref` returns the validated canonical specification or 404 and permits short public caching.
+
+### FR-12.2 Marketplace UI
+- `GET /marketplace` renders all loaded specifications with client-side search by vendor, API, version, ref, or language.
+- All specification-controlled content is HTML-escaped and spec download links URL-encode refs.
+
+## FR-13 -- Usage Billing (Release 1.0)
+
+### FR-13.1 Metering and pricing
+- Billing uses immutable usage records and UTC calendar-month periods with an exclusive end boundary.
+- Plans are `free`, `growth`, and `scale`, configured by `BILLING_PLAN`; each defines a monthly fee, included scan and migration allowances, overage rates, and compute markup.
+- Scan, migration, PR, raw inference cost, overage, and per-spec line items remain separately visible and are never collapsed into an unauditable total.
+
+### FR-13.2 Invoice previews
+- `GET /api/portal/billing` returns the current invoice preview and accepts an optional ISO `date` to select a billing month.
+- `GET /portal/billing` renders the same preview with plan, period, usage, charges, and per-spec line items.
+- The JSON billing endpoint inherits portal API-key protection; the read-only HTML preview follows the existing portal visibility model. Preview generation does not charge a payment method or mutate usage.
+
 | ID | Requirement |
 |---|---|
 | NFR-1 | Scan of a 5K-file repo completes <30s on a laptop (deterministic pass) |

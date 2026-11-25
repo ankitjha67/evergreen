@@ -129,4 +129,10 @@ Workers run the exact same orchestrator module as the CLI -- **one pipeline, two
 ## 7. What We Deliberately Did Not Build (MVP)
 - AST-level codemods (regex + LLM semantic pass is the 80/20; AST backends per language are a P2 quality lever, pluggable behind the Scanner interface).
 - Sandboxed execution of customer tests in hosted mode (P1 concern; MVP runs locally where the user already trusts their own code).
+
+## 8. Vendor Portal Boundary (Release 1.0)
+- `src/portal/store.ts` owns durable campaign definitions and lifecycle rules. It does not derive analytics.
+- `src/server/portal.ts` joins definitions to the existing usage-derived campaign analytics and renders the vendor overview.
+- `src/server/app.ts` owns HTTP authorization and request validation at the boundary.
+- The initial persistence adapter is an atomic JSON file so self-hosted deployments require no database. The store interface is intentionally isolated for a later PostgreSQL adapter.
 - Multi-language. The **spec format** is language-agnostic; the MVP scanner/agent target JS/TS.

@@ -297,6 +297,12 @@ GitHub allows 50 annotations per Check Run update. For >50 findings, annotations
 - P1: OpenTelemetry spans around scan/triage/agent/deliver; per-vendor campaign dashboards.
 
 ## 11. Testing Strategy
+
+## 12. Vendor Portal (FR-11)
+
+Campaign definitions are stored in `data/portal-campaigns.json` through `CampaignStore`. Each write serializes the complete collection to a sibling temporary file and renames it over the destination. The server enriches these definitions at read time by joining on `specRef` with `buildCampaignStats()` output; usage logs remain the source of truth for scan/migration outcomes.
+
+The portal API is protected when `PORTAL_API_KEY` is set. Authentication accepts bearer or `X-Evergreen-Api-Key` credentials and uses constant-time comparison. The HTML portal is read-only and contains no secret; state-changing operations use the JSON API.
 | Layer | Approach |
 |---|---|
 | Spec loader | unit: valid/invalid fixtures |

@@ -20,7 +20,7 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 **Working agreement:** implementation always references these docs. Behavior change -> update FSD first. Structural change -> ARCHITECTURE/SYSTEM_DESIGN first. New decision -> log below. Every working session appends to the Progress Log.
 
 ## 3. Current Status
-**Phase:** Release 0.9 complete + dynamic model discovery + Ruby/Go + campaign analytics + cost estimation + batch scanning + OpenAPI diff + spec integrity + monorepo scoping + notifications + spec wizard + migration history + spec diff viewer + config doctor + export/import + rollback + templates + cost-compare -- 279 tests
+**Phase:** Release 1.0 in progress -- vendor portal, registry marketplace, and auditable usage billing previews shipped -- 302 tests
 **Milestones:** M1 ✅ (Stripe basil e2e, 2026-11-13). 0.2 ✅ same day. 0.3 ✅ same day: GitHub App server, Check Run alerts, 25 tests. **Real GitHub App registered & end-to-end webhook flow verified on live repo** (2026-11-13). **0.4 ✅ 2026-11-13**: Multi-LLM providers, auto-PR, Dockerfile, 46 tests. **0.5 ✅ 2026-11-13**: Production-readiness (CLI usage, graceful shutdown, request logging, rate limiting), 61 tests. **0.6 ✅ 2026-11-13**: Admin dashboard, specs/events API, event log, spec hot-reload, 70 tests. **0.7 ✅ 2026-11-13**: Python support, validate CLI, YAML config, 85 tests. **0.8 ✅ 2026-11-13**: CI/CD, diff preview, spec fetch, structured logger, 94 tests. **0.9 ✅ 2026-11-13**: Multi-spec scan, retry queue, specs CLI, 103 tests. **Dynamic model discovery (2026-11-14)**: API-based model listing, cross-provider fallback chain, configurable token limits, 118 tests. **Ruby/Go support + spec registry (2026-11-14)**: 5 bundled specs across 4 languages, spec registry index fetch, 143 tests.
 
 | Workstream | State |
@@ -33,7 +33,7 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 | Triage (FR-03.2) | ✅ **verified live** -- Haiku flagged 9/9 real sites, discarded the decoy ($0.20/run) |
 | Verify gating (FR-04.6) | ✅ verified live (`node --check` chain, exit 0 recorded in report) |
 | 2nd changefeed (openai v4) | ✅ **verified live** -- assistant.js 0.93 conf, package.json floor ^4 via manifest justification, tickets.js untouched |
-| Tests | ✅ vitest, **279 passing** across 38 suites |
+| Tests | ✅ vitest, **293 passing** across 39 suites |
 | Cost accounting (4 token classes) | ✅ demo2 real cost $0.26 (cache-read dominated), was understated before |
 | Migration agent (FR-04) | ✅ **verified live** -- Opus 5.5 migrated both files correctly |
 | Delivery + report (FR-05/06) | ✅ **verified live** -- single commit on `evergreen/stripe-2025-03-31.basil`, report committed, tree clean on main |
@@ -56,6 +56,9 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 | Go language support | ✅ Stripe Go SDK changefeed spec (3 rules), Go fixture repo (`fixtures/demo-repo-go/`), scanner handles `**/*.go` patterns |
 | Spec registry index | ✅ `fetchRegistryIndex()` + `fetchFromIndex()` in `src/changefeed/registry-index.ts`, `evergreen fetch-registry` CLI command with `--lang`/`--vendor` filters |
 | Vendor campaign analytics (FR-06.2) | ✅ `buildCampaignStats()` in `src/server/campaigns.ts`, `GET /api/campaigns` endpoint with `?vendor=` filter |
+| Vendor self-service portal (FR-11) | ✅ Durable campaign definitions, lifecycle API, optional API-key auth, analytics enrichment, responsive `/portal` overview |
+| Changefeed marketplace (FR-12) | ✅ Searchable `/marketplace`, versioned public index, canonical spec downloads, filters and integrity checksums |
+| Usage billing (FR-13) | ✅ Three transparent plans, UTC monthly metering, allowances/overages, compute passthrough, invoice API and portal preview |
 | Cost estimation (FR-06) | ✅ `estimateMigrationCost()` in `src/estimate.ts`, `evergreen estimate` CLI command |
 | Batch repo scanning (FR-06) | ✅ `batchScan()` in `src/batch.ts`, `evergreen batch-scan` CLI with manifest files, concurrency control |
 | OpenAPI diff spec generator (FR-01.3) | ✅ `generateSpecFromDiff()` in `src/changefeed/openapi-diff.ts`, `evergreen openapi-diff` CLI command |
@@ -105,6 +108,28 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 - OQ-4: Product name/domain (Evergreen is provisional -- D2)
 
 ## 6. Progress Log (append-only, newest first)
+### 2026-11-14 -- Session 20 (Usage metering and invoice previews)
+- **Billing engine** (`src/billing.ts`): Free/Growth/Scale plans, UTC calendar periods, scan and migration allowances, overages, inference compute markup, PR counts, and per-spec audit lines.
+- **Portal API/UI**: authenticated `GET /api/portal/billing` and `/portal/billing`, optional historical month selection, transparent charge composition, HTML escaping, and portal navigation.
+- **Safety boundary**: previews are read-only and processor-independent; no payment method is charged and usage evidence is not mutated.
+- **Tests**: 5 focused tests for periods, invalid plans, boundary filtering, exact charge calculation, line-item grouping, and XSS safety.
+- Next: payment processor adapter/webhooks, hosted persistent deployment, and Java/PHP/C# support.
+
+### 2026-11-14 -- Session 19 (Public registry and changefeed marketplace)
+- **Registry API** (`src/server/marketplace.ts`, `src/server/app.ts`): versioned `GET /api/registry/v1/index` with text/vendor/language filters and absolute spec download URLs compatible with `fetch-registry`; canonical `GET /api/registry/v1/specs/:ref` downloads with cache headers.
+- **Catalog metadata**: deterministic SHA-256 checksum, languages, rule count, deadline and documentation metadata for every loaded validated spec.
+- **Marketplace UI** (`GET /marketplace`): responsive searchable catalog, URL-encoded downloads, empty-state support and complete HTML escaping.
+- **Tests**: 4 focused tests for deterministic metadata, combined filtering, XSS safety, encoded links and empty rendering. TypeScript build clean.
+- Next: usage-based billing, hosted persistent deployment, and Java/PHP/C# support.
+
+### 2026-11-14 -- Session 18 (Vendor self-service campaign portal)
+- **Campaign persistence** (`src/portal/store.ts`): atomic JSON persistence with serialized writes, UUID identifiers, strict input validation, and lifecycle enforcement across draft/active/paused/completed states.
+- **Vendor API** (`src/server/app.ts`): create/list/edit/transition/delete endpoints under `/api/portal/campaigns`; loaded-spec validation; stable 400/404/409/500 errors; optional timing-safe `PORTAL_API_KEY` authorization.
+- **Portal overview** (`src/server/portal.ts`): definitions enriched from usage-derived campaign analytics, target progress, aggregate repository/PR/spend metrics, responsive server-rendered UI, and HTML escaping.
+- **Docs/config**: FR-11 added to FSD, portal boundaries documented in architecture/system design, PRD/README/environment sample updated.
+- **Tests**: 14 new portal tests covering persistence, concurrent writes, lifecycle rules, validation, analytics projection, empty state, and XSS escaping. TypeScript build clean.
+- Next: marketplace registry listing, billing/usage pricing, hosted persistent deployment, and Java/PHP/C# support.
+
 ### 2026-11-14 -- Session 17 (Migration rollback, spec templates, cost comparison)
 - **Migration rollback** (`src/rollback.ts`): `listMigrationBranches()` lists all `evergreen/*` branches with commit count, last commit hash/message. `rollbackMigration()` validates branch prefix, detects main branch (main/master), switches off if currently on target, then deletes. `formatRollbackTargets()` renders branch listing. `evergreen rollback [branch]` CLI: lists branches when no arg, deletes specified branch.
 - **Spec templates** (`src/templates.ts`): 6 pre-built templates for common API vendors: Stripe, OpenAI, AWS SDK v2->v3, Firebase v8->v9, React class->hooks, Prisma. `listTemplates()` filters by language/vendor/tag. `getTemplate()` retrieves raw input. `instantiateTemplate()` creates real `BreakingChangeSpec` via `buildSpec()` with version and overrides. `evergreen templates` CLI with `--lang`/`--vendor`/`--json`. `evergreen from-template <id> --version <ver>`.
