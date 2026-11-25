@@ -1,0 +1,63 @@
+{
+  "specVersion": "1",
+  "vendor": "stripe",
+  "api": "stripe-php",
+  "version": "2025-03-31.basil",
+  "title": "Stripe PHP SDK 2025-03-31 (basil) breaking changes",
+  "docsUrl": "https://docs.stripe.com/changelog/basil",
+  "deadline": "2026-12-31",
+  "languages": ["php"],
+  "changes": [
+    {
+      "id": "stripe-php-basil-001",
+      "severity": "breaking",
+      "title": "Upcoming invoice endpoints replaced by Create Preview Invoice",
+      "description": "The \\Stripe\\Invoice::upcoming() method was removed in API version 2025-03-31.basil. It is replaced by \\Stripe\\Invoice::createPreview(), which returns the same preview invoice object.",
+      "detect": {
+        "patterns": ["Invoice::upcoming\\s*\\(", "\\$stripe->invoices->upcoming\\s*\\("],
+        "filePatterns": ["**/*.php"],
+        "notes": "Parameters carry over: customer, subscription, subscription_items map to the same names on createPreview."
+      },
+      "replace": {
+        "guidance": "Replace \\Stripe\\Invoice::upcoming($params) with \\Stripe\\Invoice::createPreview($params). With the StripeClient: replace $stripe->invoices->upcoming($params) with $stripe->invoices->createPreview($params). Move subscription_items and subscription_proration_date under subscription_details.",
+        "before": "$upcoming = \\Stripe\\Invoice::upcoming(['customer' => $customerId]);",
+        "after": "$upcoming = \\Stripe\\Invoice::createPreview(['customer' => $customerId]);",
+        "docsUrl": "https://docs.stripe.com/api/invoices/create_preview"
+      }
+    },
+    {
+      "id": "stripe-php-basil-002",
+      "severity": "breaking",
+      "title": "Subscription current_period_start/end moved to subscription items",
+      "description": "In 2025-03-31.basil, the current_period_start and current_period_end attributes were removed from the Subscription resource. Billing periods are now tracked per subscription item.",
+      "detect": {
+        "patterns": ["->current_period_(start|end)\\b", "\\['current_period_(start|end)'\\]", "\\[\"current_period_(start|end)\"\\]"],
+        "filePatterns": ["**/*.php"],
+        "notes": "Only flag reads from a Subscription object; reads already on items->data[...] are the NEW pattern and must not be rewritten."
+      },
+      "replace": {
+        "guidance": "Replace $subscription->current_period_end (or $subscription['current_period_end']) with $subscription->items->data[0]->current_period_end for single-item subscriptions. For multi-item subscriptions, compute the relevant item's period.",
+        "before": "$renewsAt = $subscription->current_period_end;",
+        "after": "$renewsAt = $subscription->items->data[0]->current_period_end;",
+        "docsUrl": "https://docs.stripe.com/changelog/basil#subscriptions"
+      }
+    },
+    {
+      "id": "stripe-php-basil-003",
+      "severity": "breaking",
+      "title": "Global Stripe::setApiKey replaced by StripeClient",
+      "description": "The global \\Stripe\\Stripe::setApiKey('sk_...') and static resource methods like \\Stripe\\Charge::create() are deprecated. Use the instance-based StripeClient: $client = new \\Stripe\\StripeClient('sk_...'); then $client->charges->create().",
+      "detect": {
+        "patterns": ["Stripe::setApiKey\\s*\\(", "\\\\Stripe\\\\(Charge|Customer|Invoice|Subscription|PaymentIntent|PaymentMethod|Product|Price|Refund)::create\\s*\\(", "\\\\Stripe\\\\(Charge|Customer|Invoice|Subscription|PaymentIntent)::retrieve\\s*\\("],
+        "filePatterns": ["**/*.php"],
+        "notes": "The StripeClient pattern supports per-request API keys and is safer for multi-tenant applications."
+      },
+      "replace": {
+        "guidance": "Replace '\\Stripe\\Stripe::setApiKey($key);' + '\\Stripe\\Charge::create($params)' with '$client = new \\Stripe\\StripeClient($key);' + '$client->charges->create($params)'. Static class methods become service methods on the client: \\Stripe\\Charge::create -> $client->charges->create.",
+        "before": "\\Stripe\\Stripe::setApiKey(getenv('STRIPE_KEY'));\n$charge = \\Stripe\\Charge::create(['amount' => 1000, 'currency' => 'usd']);",
+        "after": "$client = new \\Stripe\\StripeClient(getenv('STRIPE_KEY'));\n$charge = $client->charges->create(['amount' => 1000, 'currency' => 'usd']);",
+        "docsUrl": "https://docs.stripe.com/development/quickstart?lang=php"
+      }
+    }
+  ]
+}

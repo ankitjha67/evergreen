@@ -1155,6 +1155,43 @@ common(program.command("cost-compare").description("Compare estimated migration 
     }
   });
 
+program
+  .command("health")
+  .description("Check deployment health of a running Evergreen server")
+  .option("--url <url>", "server base URL", "http://localhost:3000")
+  .option("--json", "machine-readable output", false)
+  .option("--probe <type>", "probe type: liveness, readiness, startup", "liveness")
+  .action(async (o: { url: string; json: boolean; probe: string }) => {
+    const endpoint = o.probe === "readiness" ? "/readyz" : o.probe === "startup" ? "/startupz" : "/healthz";
+    try {
+      const resp = await fetch(`${o.url}${endpoint}`);
+      const data = await resp.json();
+      if (o.json) {
+        console.log(JSON.stringify(data, null, 2));
+      } else {
+        const { formatHealthReport } = await import("./server/health.js");
+        if (o.probe === "liveness") {
+          console.log(formatHealthReport(data));
+        } else {
+          const ok = data.ready ?? data.started;
+          console.log(`${o.probe}: ${ok ? "PASS" : "FAIL"}`);
+          for (const c of data.checks ?? []) {
+            const icon = c.status === "pass" ? "[OK]" : c.status === "warn" ? "[!!]" : "[XX]";
+            console.log(`  ${icon} ${c.name}: ${c.message ?? c.status}`);
+          }
+        }
+      }
+      process.exitCode = resp.ok ? 0 : 1;
+    } catch (e: any) {
+      if (o.json) {
+        console.log(JSON.stringify({ error: e.message }));
+      } else {
+        console.error(`Cannot reach ${o.url}${endpoint}: ${e.message}`);
+      }
+      process.exitCode = 1;
+    }
+  });
+
 function fail(e: unknown): void {
   if (e instanceof SpecValidationError) {
     console.error(e.message);

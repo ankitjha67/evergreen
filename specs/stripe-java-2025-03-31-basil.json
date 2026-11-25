@@ -1,0 +1,63 @@
+{
+  "specVersion": "1",
+  "vendor": "stripe",
+  "api": "stripe-java",
+  "version": "2025-03-31.basil",
+  "title": "Stripe Java SDK 2025-03-31 (basil) breaking changes",
+  "docsUrl": "https://docs.stripe.com/changelog/basil",
+  "deadline": "2026-12-31",
+  "languages": ["java"],
+  "changes": [
+    {
+      "id": "stripe-java-basil-001",
+      "severity": "breaking",
+      "title": "Upcoming invoice endpoints replaced by Create Preview Invoice",
+      "description": "The Invoice.upcoming() and InvoiceLineItem.list() with invoice='upcoming' methods were removed in API version 2025-03-31.basil. They are replaced by Invoice.createPreview(), which returns the same preview invoice object.",
+      "detect": {
+        "patterns": ["Invoice\\.upcoming\\s*\\(", "Invoice\\.retrieveUpcoming\\s*\\("],
+        "filePatterns": ["**/*.java"],
+        "notes": "Parameters largely carry over: customer, subscription, subscriptionItems map to the same names on createPreview."
+      },
+      "replace": {
+        "guidance": "Replace Invoice.upcoming(params) with Invoice.createPreview(params). The InvoiceCreatePreviewParams builder has the same fields. For listing upcoming line items, create the preview first, then list items on the returned preview.",
+        "before": "Invoice upcoming = Invoice.upcoming(InvoiceUpcomingParams.builder().setCustomer(customerId).build());",
+        "after": "Invoice preview = Invoice.createPreview(InvoiceCreatePreviewParams.builder().setCustomer(customerId).build());",
+        "docsUrl": "https://docs.stripe.com/api/invoices/create_preview"
+      }
+    },
+    {
+      "id": "stripe-java-basil-002",
+      "severity": "breaking",
+      "title": "Subscription current_period_start/end moved to subscription items",
+      "description": "In 2025-03-31.basil, the getCurrentPeriodStart() and getCurrentPeriodEnd() methods were removed from the Subscription class. Billing periods are now tracked per subscription item via SubscriptionItem.getCurrentPeriodStart() and getCurrentPeriodEnd().",
+      "detect": {
+        "patterns": ["\\.getCurrentPeriodEnd\\s*\\(", "\\.getCurrentPeriodStart\\s*\\("],
+        "filePatterns": ["**/*.java"],
+        "notes": "Only flag reads from a Subscription object; reads already on SubscriptionItem are the NEW pattern and must not be rewritten."
+      },
+      "replace": {
+        "guidance": "Replace subscription.getCurrentPeriodEnd() with subscription.getItems().getData().get(0).getCurrentPeriodEnd() for single-item subscriptions. For multi-item subscriptions, iterate items and compute the relevant item's period. Ensure the subscription fetch expands items.",
+        "before": "Long renewsAt = subscription.getCurrentPeriodEnd();",
+        "after": "Long renewsAt = subscription.getItems().getData().get(0).getCurrentPeriodEnd();",
+        "docsUrl": "https://docs.stripe.com/changelog/basil#subscriptions"
+      }
+    },
+    {
+      "id": "stripe-java-basil-003",
+      "severity": "breaking",
+      "title": "Global Stripe.apiKey replaced by StripeClient",
+      "description": "The global Stripe.apiKey = 'sk_...' pattern and static resource methods like Charge.create() are deprecated. Use the instance-based StripeClient pattern: StripeClient client = StripeClient.builder().setApiKey(key).build(); then client.charges().create().",
+      "detect": {
+        "patterns": ["Stripe\\.apiKey\\s*=", "(Charge|Customer|Invoice|Subscription|PaymentIntent|PaymentMethod|Product|Price|Refund)\\.create\\s*\\(", "(Charge|Customer|Invoice|Subscription|PaymentIntent)\\.retrieve\\s*\\("],
+        "filePatterns": ["**/*.java"],
+        "notes": "The StripeClient pattern supports per-request API keys and is thread-safe. Detect both the apiKey assignment and direct static resource access."
+      },
+      "replace": {
+        "guidance": "Replace 'Stripe.apiKey = key;' + 'Charge.create(params)' with 'StripeClient client = StripeClient.builder().setApiKey(key).build();' + 'client.charges().create(params)'. Resource class static methods become instance methods on the client: Charge.create -> client.charges().create, Customer.retrieve -> client.customers().retrieve, etc.",
+        "before": "Stripe.apiKey = System.getenv(\"STRIPE_KEY\");\nCharge charge = Charge.create(params);",
+        "after": "StripeClient client = StripeClient.builder().setApiKey(System.getenv(\"STRIPE_KEY\")).build();\nCharge charge = client.charges().create(params);",
+        "docsUrl": "https://docs.stripe.com/development/quickstart?lang=java"
+      }
+    }
+  ]
+}

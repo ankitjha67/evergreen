@@ -182,13 +182,19 @@ The machine-readable description of a breaking change set.
 - **279 tests across 38 suites. Verified end-to-end on live GitHub repos.**
 - **Docker-ready** with multi-stage build, Railway/Render deployment configs.
 
-**Next (P2):**
-- Vendor self-service portal (campaign creation/lifecycle API + overview UI; FR-11)
-- Marketplace listing
-- Billing integration and usage-based pricing
+**Shipped (P2):**
+- ✅ Vendor self-service portal (campaign creation/lifecycle API + overview UI; FR-11)
+- ✅ Marketplace listing (searchable catalog, versioned index, spec downloads; FR-12)
+- ✅ Billing integration and usage-based pricing (3 plans, metering, invoices; FR-13)
+- ✅ Java language support (Stripe Java SDK spec, 3 rules, fixture repo)
+- ✅ PHP language support (Stripe PHP SDK spec, 3 rules, fixture repo)
+- ✅ Kubernetes-compatible health probes (liveness, readiness, startup; FR-14)
+
+**Next (P3):**
 - Hosted deployment (Railway/Render with persistent webhook URL)
 - Changefeed spec registry service (public API)
-- Additional language support (Java, PHP, C#)
+- Additional language support (C#)
+- Payment processor adapter/webhooks
 
 ---
 

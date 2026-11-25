@@ -17,6 +17,7 @@ import { enrichCampaigns, renderPortal } from "./portal.js";
 import { renderMarketplace, searchMarketplace } from "./marketplace.js";
 import { billingPeriod, previewInvoice, resolveBillingPlan } from "../billing.js";
 import { renderBilling } from "./billing.js";
+import { liveness, readiness, startup, type HealthDeps } from "./health.js";
 
 export interface ServerConfig {
   port: number;
@@ -218,15 +219,36 @@ export async function createServer(config: ServerConfig) {
     next();
   });
 
-  // Health check - liveness (always ok if the process is running)
-  app.get("/healthz", (_req, res) => {
-    res.json({ status: "ok", version: "0.9.0", specs: registry.size, uptime: Math.floor(process.uptime()) });
+  const serverStartedAt = new Date();
+  const healthDeps = (): HealthDeps => ({
+    specsCount: registry.size,
+    specsDir: config.specsDir,
+    githubAppId: config.appId,
+    hasPrivateKey: !!config.privateKey,
+    hasWebhookSecret: !!config.webhookSecret,
+    startedAt: serverStartedAt,
+    version: "0.9.0",
   });
 
-  // Readiness check - ok only if we have specs loaded and GitHub auth configured
+  app.get("/healthz", (_req, res) => {
+    const result = liveness(healthDeps());
+    res.status(result.status === "fail" ? 503 : 200).json(result);
+  });
+
+  app.get("/readyz", (_req, res) => {
+    const result = readiness(healthDeps());
+    res.status(result.ready ? 200 : 503).json(result);
+  });
+
+  app.get("/startupz", (_req, res) => {
+    const result = startup(healthDeps());
+    res.status(result.started ? 200 : 503).json(result);
+  });
+
+  // Legacy alias
   app.get("/ready", (_req, res) => {
-    const ready = registry.size > 0;
-    res.status(ready ? 200 : 503).json({ ready, specs: registry.size });
+    const result = readiness(healthDeps());
+    res.status(result.ready ? 200 : 503).json({ ready: result.ready, specs: registry.size });
   });
 
   // Usage stats API
@@ -439,7 +461,7 @@ export async function startServer(config?: ServerConfig): Promise<void> {
   const server = app.listen(cfg.port, () => {
     console.log(`Evergreen GitHub App server listening on port ${cfg.port}`);
     console.log(`Webhook URL: POST http://localhost:${cfg.port}/api/github/webhooks`);
-    console.log(`Health check: GET http://localhost:${cfg.port}/healthz`);
+    console.log(`Health: GET http://localhost:${cfg.port}/healthz | /readyz | /startupz`);
     console.log(`Admin dashboard: http://localhost:${cfg.port}/admin`);
   });
 

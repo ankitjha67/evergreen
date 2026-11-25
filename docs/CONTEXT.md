@@ -20,7 +20,7 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 **Working agreement:** implementation always references these docs. Behavior change -> update FSD first. Structural change -> ARCHITECTURE/SYSTEM_DESIGN first. New decision -> log below. Every working session appends to the Progress Log.
 
 ## 3. Current Status
-**Phase:** Release 1.0 in progress -- vendor portal, registry marketplace, and auditable usage billing previews shipped -- 302 tests
+**Phase:** Release 1.0 in progress -- Java + PHP language support, Kubernetes health probes, vendor portal, registry marketplace, and auditable usage billing previews shipped -- 327 tests
 **Milestones:** M1 ✅ (Stripe basil e2e, 2026-11-13). 0.2 ✅ same day. 0.3 ✅ same day: GitHub App server, Check Run alerts, 25 tests. **Real GitHub App registered & end-to-end webhook flow verified on live repo** (2026-11-13). **0.4 ✅ 2026-11-13**: Multi-LLM providers, auto-PR, Dockerfile, 46 tests. **0.5 ✅ 2026-11-13**: Production-readiness (CLI usage, graceful shutdown, request logging, rate limiting), 61 tests. **0.6 ✅ 2026-11-13**: Admin dashboard, specs/events API, event log, spec hot-reload, 70 tests. **0.7 ✅ 2026-11-13**: Python support, validate CLI, YAML config, 85 tests. **0.8 ✅ 2026-11-13**: CI/CD, diff preview, spec fetch, structured logger, 94 tests. **0.9 ✅ 2026-11-13**: Multi-spec scan, retry queue, specs CLI, 103 tests. **Dynamic model discovery (2026-11-14)**: API-based model listing, cross-provider fallback chain, configurable token limits, 118 tests. **Ruby/Go support + spec registry (2026-11-14)**: 5 bundled specs across 4 languages, spec registry index fetch, 143 tests.
 
 | Workstream | State |
@@ -33,11 +33,11 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 | Triage (FR-03.2) | ✅ **verified live** -- Haiku flagged 9/9 real sites, discarded the decoy ($0.20/run) |
 | Verify gating (FR-04.6) | ✅ verified live (`node --check` chain, exit 0 recorded in report) |
 | 2nd changefeed (openai v4) | ✅ **verified live** -- assistant.js 0.93 conf, package.json floor ^4 via manifest justification, tickets.js untouched |
-| Tests | ✅ vitest, **293 passing** across 39 suites |
+| Tests | ✅ vitest, **327 passing** across 44 suites |
 | Cost accounting (4 token classes) | ✅ demo2 real cost $0.26 (cache-read dominated), was understated before |
 | Migration agent (FR-04) | ✅ **verified live** -- Opus 5.5 migrated both files correctly |
 | Delivery + report (FR-05/06) | ✅ **verified live** -- single commit on `evergreen/stripe-2025-03-31.basil`, report committed, tree clean on main |
-| CLI (FR-07) | ✅ 28 commands: scan, migrate, report, serve, providers, estimate, validate, diff, fetch-spec, specs, scan-all, batch-scan, openapi-diff, verify-specs, create-spec, history, notify, fetch-registry, doctor, export, spec-diff, rollback, templates, from-template, cost-compare, init, usage |
+| CLI (FR-07) | ✅ 29 commands: scan, migrate, report, serve, providers, estimate, validate, diff, fetch-spec, specs, scan-all, batch-scan, openapi-diff, verify-specs, create-spec, history, notify, fetch-registry, doctor, export, spec-diff, rollback, templates, from-template, cost-compare, init, usage, health |
 | GitHub App server (FR-08.2) | ✅ Express + webhook signature verification |
 | Webhook handlers (FR-08.2/4) | ✅ push (default-branch only), pull_request (opened/sync/reopen), installation |
 | Shallow clone (FR-08.3) | ✅ installation token auth, temp dir cleanup |
@@ -73,6 +73,9 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 | Migration rollback | ✅ `listMigrationBranches()` + `rollbackMigration()` in `src/rollback.ts`, `evergreen rollback` CLI lists or deletes `evergreen/*` branches |
 | Spec templates | ✅ 6 pre-built templates (Stripe, OpenAI, AWS, Firebase, React, Prisma) in `src/templates.ts`, `evergreen templates` CLI with `--lang`/`--vendor` filters, `evergreen from-template` to instantiate |
 | Cost comparison | ✅ `compareCosts()` + `formatCostComparison()` in `src/cost-compare.ts`, `evergreen cost-compare` CLI compares migration cost across 9 default models with `--models` override |
+| Java language support | ✅ Stripe Java SDK changefeed spec (3 rules), Java fixture repo (`fixtures/demo-repo-java/`), scanner handles `**/*.java` patterns |
+| PHP language support | ✅ Stripe PHP SDK changefeed spec (3 rules), PHP fixture repo (`fixtures/demo-repo-php/`), scanner handles `**/*.php` patterns |
+| Deployment health probes (FR-14) | ✅ `liveness()`, `readiness()`, `startup()` in `src/server/health.ts`. Kubernetes-compatible `/healthz`, `/readyz`, `/startupz` endpoints. Node version, memory, specs, GitHub config checks. `evergreen health` CLI with `--probe` and `--url` |
 | `evergreen validate` CLI | ✅ Validates changefeed spec JSON, shows structured info, `--json` flag |
 | `.evergreen.yaml` config | ✅ YAML config fallback (key-value, comments, list items), `evergreen init` command |
 | specRef collision fix | ✅ `specRef` now `vendor@api@version` -- multi-language specs no longer collide in registry |
@@ -108,6 +111,14 @@ Evergreen makes breaking API changes a non-event: when an API vendor ships a bre
 - OQ-4: Product name/domain (Evergreen is provisional -- D2)
 
 ## 6. Progress Log (append-only, newest first)
+### 2026-11-25 -- Session 21 (Java/PHP support, Kubernetes health probes)
+- **Java language support**: Stripe Java SDK changefeed spec (`specs/stripe-java-2025-03-31-basil.json`, 3 rules: Invoice.upcoming, getCurrentPeriodEnd, Stripe.apiKey → StripeClient), Java fixture repo (`fixtures/demo-repo-java/`).
+- **PHP language support**: Stripe PHP SDK changefeed spec (`specs/stripe-php-2025-03-31-basil.json`, 3 rules: Invoice::upcoming, current_period_end, Stripe::setApiKey → StripeClient), PHP fixture repo (`fixtures/demo-repo-php/`).
+- **Deployment health probes** (`src/server/health.ts`, FR-14): Kubernetes-compatible liveness (`/healthz`), readiness (`/readyz`), startup (`/startupz`) endpoints with Node version, memory, specs directory, and GitHub App configuration checks. `evergreen health` CLI with `--probe liveness|readiness|startup`, `--url`, and `--json`.
+- **Tests**: 327 passing across 44 suites (25 new: java-spec 6, php-spec 7, health 12). Bundled specs now 7 (JS/TS, Python, Ruby, Go, Java, PHP + OpenAI Node).
+- **CLI**: 29 commands (added `health`).
+- Next: C# language support, payment processor adapter, hosted deployment.
+
 ### 2026-11-14 -- Session 20 (Usage metering and invoice previews)
 - **Billing engine** (`src/billing.ts`): Free/Growth/Scale plans, UTC calendar periods, scan and migration allowances, overages, inference compute markup, PR counts, and per-spec audit lines.
 - **Portal API/UI**: authenticated `GET /api/portal/billing` and `/portal/billing`, optional historical month selection, transparent charge composition, HTML escaping, and portal navigation.
